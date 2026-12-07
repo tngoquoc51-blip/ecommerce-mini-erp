@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+node_modules/
+vendor/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+storage/*.key
+backend/storage/logs/*
+*.log
+.DS_Store

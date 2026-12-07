@@ -1,0 +1,35 @@
+# Dùng khi dev bằng Docker hoặc triển khai. Nếu dùng Laragon thì chỉ cần phần ai-service (hoặc chạy tay).
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_change_me}
+      MYSQL_DATABASE: ecommerce_erp
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "127.0.0.1:3307:3306"   # chỉ mở ra localhost, không mở internet
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/01_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  ai-service:
+    build: ./ai-service
+    restart: unless-stopped
+    env_file: ./ai-service/.env
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+    depends_on:
+      - mysql
+    ports:
+      - "127.0.0.1:8001:8001"
+
+volumes:
+  mysql_data:

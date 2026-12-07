@@ -1,0 +1,12 @@
+{
+  "name": "ecommerce-mini-erp",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -n api,shop,khach,nhanvien,quantri -c gray,magenta,yellow,green,blue \"cd backend && php artisan serve\" \"npm --prefix frontend run dev:shop -- --open /\" \"npm --prefix frontend run dev:customer -- --open /account/login\" \"npm --prefix frontend run dev:staff -- --open /staff/login\" \"npm --prefix frontend run dev:admin -- --open /admin/login\"",
+    "dev:khong-mo-trinh-duyet": "concurrently -k -n api,shop,khach,nhanvien,quantri -c gray,magenta,yellow,green,blue \"cd backend && php artisan serve\" \"npm --prefix frontend run dev:shop\" \"npm --prefix frontend run dev:customer\" \"npm --prefix frontend run dev:staff\" \"npm --prefix frontend run dev:admin\"",
+    "dev:gop": "concurrently -k -n api,web -c gray,magenta \"cd backend && php artisan serve\" \"npm --prefix frontend run dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1"
+  }
+}

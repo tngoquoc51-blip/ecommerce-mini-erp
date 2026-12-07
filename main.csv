@@ -1,0 +1,31 @@
+cd C:\laragon\www\ecommerce-mini-erp\frontend
+copy .env.example .env
+npm install
+npm run dev
+
+cd C:\laragon\www\ecommerce-mini-erp\backend
+copy .env.example .env -Force
+php artisan key:generate
+php artisan config:clear
+php artisan migrate --seed
+php artisan serve
+
+cd C:\laragon\www\ecommerce-mini-erp
+npm run dev
+
+cd backend
+php artisan migrate --seed
+php artisan serve
+
+npm install
+npm run dev
+
+cd backend
+php artisan serve
+
+cd C:\laragon\www\ecommerce-mini-erp
+npm install
+npm run dev
+
+cd "$env:USERPROFILE\erp"
+npm run dev
