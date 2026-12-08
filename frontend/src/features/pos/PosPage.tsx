@@ -1,160 +1,266 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../../lib/api'
 import { money } from '../../lib/format'
-import type { Branch, CartLine, Paginated, Product, Shift, Variant } from '../../types'
+import { Spinner } from '../../components/ui/Icons'
+import { useToast } from '../../components/ui/Toast'
+import type { Branch } from '../../types'
 import { useAuth } from '../auth/AuthContext'
+import { calcTotals, cartReducer, emptyCart, loadCart, saveCart } from './cart'
+import CartPanel from './components/CartPanel'
+import Confirm from './components/Confirm'
+import CustomerModal from './components/CustomerModal'
+import HeldModal from './components/HeldModal'
+import HistoryModal from './components/HistoryModal'
+import PaymentModal from './components/PaymentModal'
+import ProductPanel from './components/ProductPanel'
+import ReceiptModal from './components/ReceiptModal'
+import ShiftGate from './components/ShiftGate'
+import ShiftModal from './components/ShiftModal'
+import ShortcutsModal from './components/ShortcutsModal'
+import StockModal from './components/StockModal'
+import TopBar from './components/TopBar'
+import { pos } from './posApi'
+import { PIcon } from './PosIcons'
+import { beep } from './sound'
+import type { CatalogItem, HeldOrder, PosConfig, PosOrderDetail, PosShift } from './types'
 
-type Method = 'cash' | 'transfer' | 'card'
-const METHODS: { id: Method; label: string }[] = [
-  { id: 'cash', label: 'Tiền mặt' },
-  { id: 'transfer', label: 'Chuyển khoản' },
-  { id: 'card', label: 'Thẻ' },
-]
+type Modal = null | 'customer' | 'payment' | 'held' | 'shift' | 'history' | 'shortcuts'
 
+/**
+ * Màn hình bán hàng tại quầy (toàn màn hình).
+ * PosPage → chọn Splash / mở ca / Terminal. Terminal giữ toàn bộ trạng thái giỏ hàng.
+ */
 export default function PosPage() {
-  const { user } = useAuth()
-  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const shiftQ = useQuery({ queryKey: ['shift'], queryFn: pos.shift })
+  const cfgQ = useQuery({ queryKey: ['pos-config'], queryFn: pos.config, staleTime: Infinity })
+  const branchesQ = useQuery({ queryKey: ['branches'], queryFn: () => api.get<Branch[]>('/branches').then((r) => r.data) })
 
-  const [branchId, setBranchId] = useState<number | ''>(user?.default_branch_id ?? '')
-  const [q, setQ] = useState('')
-  const [cart, setCart] = useState<CartLine[]>([])
-  const [method, setMethod] = useState<Method>('cash')
-  const [received, setReceived] = useState('')
-  const [openingCash, setOpeningCash] = useState('0')
-  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
-
-  const branches = useQuery({ queryKey: ['branches'], queryFn: () => api.get<Branch[]>('/branches').then((r) => r.data) })
-  const shift = useQuery({ queryKey: ['shift'], queryFn: () => api.get<Shift | null>('/pos/shift').then((r) => r.data) })
-  const results = useQuery({
-    queryKey: ['pos-search', q],
-    queryFn: () => api.get<Paginated<Product>>('/products', { params: { q, per_page: 8 } }).then((r) => r.data),
-    enabled: q.trim().length >= 2,
-  })
-
-  const total = cart.reduce((s, l) => s + l.qty * l.variant.sale_price, 0)
-  const receivedNum = Number(received || total)
-  const change = Math.max(0, receivedNum - total)
-
-  function add(product: Product, variant: Variant) {
-    setCart((c) => {
-      const i = c.findIndex((l) => l.variant.id === variant.id)
-      if (i >= 0) return c.map((l, idx) => (idx === i ? { ...l, qty: l.qty + 1 } : l))
-      return [...c, { variant, productName: product.name, qty: 1 }]
-    })
-  }
-
-  function setQty(id: number, qty: number) {
-    setCart((c) => (qty <= 0 ? c.filter((l) => l.variant.id !== id) : c.map((l) => (l.variant.id === id ? { ...l, qty } : l))))
-  }
-
-  const openShift = useMutation({
-    mutationFn: () => api.post('/pos/shift/open', { branch_id: branchId, opening_cash: Number(openingCash) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['shift'] }),
-    onError: (e) => setMsg({ type: 'err', text: errorMessage(e) }),
-  })
-
-  const closeShift = useMutation({
-    mutationFn: () => {
-      const counted = window.prompt('Nhập số tiền mặt đếm được trong két:')
-      if (counted === null) return Promise.reject(new Error('Đã hủy'))
-      return api.post('/pos/shift/close', { closing_cash: Number(counted) })
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['shift'] }),
-    onError: (e) => setMsg({ type: 'err', text: errorMessage(e) }),
-  })
-
-  const checkout = useMutation({
-    mutationFn: () =>
-      api.post<{ code: string }>('/pos/orders', {
-        branch_id: branchId,
-        items: cart.map((l) => ({ variant_id: l.variant.id, qty: l.qty })),
-        payments: [{ method, amount: receivedNum }],
-      }),
-    onSuccess: (r) => {
-      setMsg({ type: 'ok', text: `Đã lập hóa đơn ${r.data.code}` })
-      setCart([])
-      setReceived('')
-    },
-    onError: (e) => setMsg({ type: 'err', text: errorMessage(e) }),
-  })
-
-  if (shift.isLoading) return <p className="text-sm text-slate-500">Đang tải…</p>
-
-  if (!shift.data) {
+  if (shiftQ.isLoading || cfgQ.isLoading) {
     return (
-      <div className="card mx-auto max-w-sm space-y-3">
-        <h1 className="text-lg font-semibold">Mở ca bán hàng</h1>
-        {msg?.type === 'err' && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{msg.text}</p>}
-        <select className="input" value={branchId} onChange={(e) => setBranchId(Number(e.target.value))}>
-          <option value="">Chọn chi nhánh</option>
-          {branches.data?.filter((b) => b.type === 'store').map((b) => (
-            <option key={b.id} value={b.id}>{b.name}</option>
-          ))}
-        </select>
-        <input className="input" type="number" min={0} value={openingCash} onChange={(e) => setOpeningCash(e.target.value)} placeholder="Tiền đầu ca" />
-        <button className="btn w-full" disabled={!branchId || openShift.isPending} onClick={() => openShift.mutate()}>
-          Mở ca
-        </button>
-      </div>
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-gradient-to-br from-slate-950 via-emerald-950 to-teal-900 text-white">
+          <div className="flex flex-col items-center gap-3"><Spinner className="h-8 w-8" /><p className="text-sm text-emerald-100/80">Đang khởi động máy bán hàng…</p></div>
+        </div>
     )
   }
 
-  return (
-    <div className="grid gap-4 lg:grid-cols-5">
-      <section className="space-y-3 lg:col-span-3">
-        <div className="flex items-center justify-between">
-          <h1 className="text-lg font-semibold">Bán hàng</h1>
-          <button className="btn-outline" onClick={() => closeShift.mutate()}>Đóng ca</button>
-        </div>
-        <input className="input" autoFocus placeholder="Quét mã vạch hoặc gõ tên / SKU (tối thiểu 2 ký tự)" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="grid gap-2 sm:grid-cols-2">
-          {results.data?.data.flatMap((p) =>
-            p.variants.map((v) => (
-              <button key={v.id} className="card text-left hover:bg-slate-50" onClick={() => add(p, v)}>
-                <div className="text-sm font-medium">{p.name}</div>
-                <div className="text-xs text-slate-500">{v.name} · {v.sku}</div>
-                <div className="mt-1 text-sm">{money(v.sale_price)}</div>
-              </button>
-            )),
-          )}
-        </div>
-      </section>
-
-      <section className="card space-y-3 lg:col-span-2">
-        <h2 className="text-sm font-semibold">Giỏ hàng</h2>
-        {msg && (
-          <p className={`rounded p-2 text-sm ${msg.type === 'ok' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{msg.text}</p>
-        )}
-        {cart.length === 0 && <p className="text-sm text-slate-500">Chưa có sản phẩm.</p>}
-        {cart.map((l) => (
-          <div key={l.variant.id} className="flex items-center gap-2 text-sm">
-            <div className="min-w-0 flex-1">
-              <div className="truncate">{l.productName} – {l.variant.name}</div>
-              <div className="text-xs text-slate-500">{money(l.variant.sale_price)}</div>
+  if (shiftQ.isError || cfgQ.isError || !cfgQ.data) {
+    return (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-100 p-6">
+          <div className="max-w-md space-y-4 rounded-2xl bg-white p-8 text-center shadow-xl">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-100 text-rose-600"><PIcon name="alert" className="h-7 w-7" /></span>
+            <h2 className="text-lg font-bold text-slate-800">Không kết nối được máy chủ</h2>
+            <p className="text-sm text-slate-500">{errorMessage(shiftQ.error ?? cfgQ.error)}</p>
+            <div className="flex justify-center gap-2">
+              <button className="btn-outline" onClick={() => navigate('/app')}>Thoát</button>
+              <button className="btn !bg-emerald-600 hover:!bg-emerald-500" onClick={() => { shiftQ.refetch(); cfgQ.refetch() }}>Thử lại</button>
             </div>
-            <input className="input w-16 text-center" type="number" min={0} value={l.qty} onChange={(e) => setQty(l.variant.id, Number(e.target.value))} />
-            <div className="w-24 text-right">{money(l.qty * l.variant.sale_price)}</div>
           </div>
-        ))}
+        </div>
+    )
+  }
 
-        <div className="flex items-center justify-between border-t pt-3 text-base font-semibold">
-          <span>Tổng cộng</span>
-          <span>{money(total)}</span>
+  if (!shiftQ.data) return <ShiftGate />
+
+  const branchName = branchesQ.data?.find((b) => b.id === shiftQ.data!.branch_id)?.name ?? 'Chi nhánh'
+  return <Terminal shift={shiftQ.data} cfg={cfgQ.data} branchName={branchName} />
+}
+
+function Terminal({ shift, cfg, branchName }: { shift: PosShift; cfg: PosConfig; branchName: string }) {
+  const { user } = useAuth()
+  const toast = useToast()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const branchId = shift.branch_id
+
+  const [cart, dispatch] = useReducer(cartReducer, undefined, () => loadCart(user?.id ?? 0, branchId))
+  const [modal, setModal] = useState<Modal>(null)
+  const [stockItem, setStockItem] = useState<CatalogItem | null>(null)
+  const [receipt, setReceipt] = useState<{ order: PosOrderDetail; earn: number } | null>(null)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [recallTarget, setRecallTarget] = useState<HeldOrder | null>(null)
+  const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  const totals = useMemo(() => calcTotals(cart, cfg), [cart, cfg])
+  const inCart = useMemo(() => Object.fromEntries(cart.lines.map((l) => [l.variantId, l.qty])), [cart.lines])
+
+  const summary = useQuery({ queryKey: ['shift-summary'], queryFn: pos.shiftSummary, refetchInterval: 60_000 })
+  const held = useQuery({ queryKey: ['pos-held', branchId], queryFn: () => pos.held(branchId) })
+
+  // Lưu giỏ nháp để F5 / mất điện không mất đơn đang bán
+  useEffect(() => saveCart(user?.id ?? 0, branchId, cart), [cart, user?.id, branchId])
+
+  useEffect(() => {
+    const onFs = () => setFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onFs)
+    return () => document.removeEventListener('fullscreenchange', onFs)
+  }, [])
+
+  const anyOverlay = modal !== null || !!stockItem || !!receipt || confirmClear || !!recallTarget
+
+  // Khi đóng cửa sổ → trả focus về ô quét mã để bán tiếp ngay
+  useEffect(() => {
+    if (!anyOverlay) window.setTimeout(() => searchRef.current?.focus(), 50)
+  }, [anyOverlay])
+
+  function addItem(item: CatalogItem) {
+    const cur = inCart[item.variant_id] ?? 0
+    if (item.available <= 0) {
+      beep(false)
+      toast.warning('Hết hàng', `${item.product_name} – ${item.variant_name} đã hết tại chi nhánh này.`)
+      return
+    }
+    if (cur + 1 > item.available) {
+      beep(false)
+      toast.warning('Vượt tồn kho', `${item.product_name} chỉ còn ${item.available} sản phẩm.`)
+      return
+    }
+    dispatch({ type: 'add', item })
+    beep(true)
+    searchRef.current?.focus()
+  }
+
+  const hold = useMutation({
+    mutationFn: () =>
+        pos.hold({
+          branch_id: branchId,
+          customer_id: cart.customer?.id ?? null,
+          label: cart.customer?.name ?? `Đơn lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`,
+          total: totals.total,
+          payload: cart,
+        }),
+    onSuccess: () => {
+      dispatch({ type: 'clear' })
+      qc.invalidateQueries({ queryKey: ['pos-held'] })
+      toast.info('Đã giữ đơn', 'Bấm “Đơn đang giữ” để gọi lại bất cứ lúc nào.')
+    },
+    onError: (e) => toast.error('Không giữ được đơn', errorMessage(e)),
+  })
+
+  function recall(h: HeldOrder) {
+    if (cart.lines.length > 0) {
+      setRecallTarget(h)
+      return
+    }
+    doRecall(h)
+  }
+
+  function doRecall(h: HeldOrder) {
+    dispatch({ type: 'load', state: { ...emptyCart, ...h.payload } })
+    pos.dropHeld(h.id).finally(() => qc.invalidateQueries({ queryKey: ['pos-held'] }))
+    setRecallTarget(null)
+    setModal(null)
+    toast.success('Đã gọi lại đơn', h.label ?? h.code)
+  }
+
+  function onPaid(order: PosOrderDetail) {
+    dispatch({ type: 'clear' })
+    setModal(null)
+    setReceipt({ order, earn: order.customer ? Math.floor(order.total / cfg.earn_per) : 0 })
+    for (const k of ['pos-catalog', 'shift-summary', 'pos-orders', 'pos-vouchers', 'pos-customers']) qc.invalidateQueries({ queryKey: [k] })
+    beep(true)
+    toast.success('Thanh toán thành công', `${order.code} · ${money(order.total)}`)
+  }
+
+  function requestPay() {
+    if (cart.lines.length === 0) return toast.warning('Giỏ hàng trống', 'Hãy thêm sản phẩm trước khi thanh toán.')
+    if (totals.overStock) return toast.warning('Vượt tồn kho', 'Giảm số lượng các dòng đang báo vượt tồn.')
+    setModal('payment')
+  }
+
+  // Phím tắt (đăng ký lại mỗi lần render để luôn thấy state mới nhất)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!/^F(2|3|4|7|8|9|10)$/.test(e.key) || anyOverlay) return
+      e.preventDefault()
+      if (e.key === 'F2') searchRef.current?.focus()
+      else if (e.key === 'F3') setModal('history')
+      else if (e.key === 'F4') setModal('customer')
+      else if (e.key === 'F7') cart.lines.length > 0 && setConfirmClear(true)
+      else if (e.key === 'F8') requestPay()
+      else if (e.key === 'F9') cart.lines.length > 0 && !hold.isPending && hold.mutate()
+      else if (e.key === 'F10') setModal('shift')
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen()
+    else document.documentElement.requestFullscreen().catch(() => toast.info('Trình duyệt không cho phép toàn màn hình'))
+  }
+
+  return (
+      <div className="fixed inset-0 z-40 flex flex-col bg-slate-100">
+        <TopBar
+            branchName={branchName}
+            shift={shift}
+            summary={summary.data}
+            heldCount={held.data?.length ?? 0}
+            fullscreen={fullscreen}
+            onFullscreen={toggleFullscreen}
+            onHeld={() => setModal('held')}
+            onHistory={() => setModal('history')}
+            onShift={() => setModal('shift')}
+            onShortcuts={() => setModal('shortcuts')}
+            onExit={() => navigate('/app')}
+        />
+
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+          <div className="flex min-h-[75vh] min-w-0 flex-1 lg:min-h-0">
+            <ProductPanel branchId={branchId} inCart={inCart} searchRef={searchRef} onAdd={addItem} onStock={setStockItem} />
+          </div>
+          <CartPanel
+              cart={cart}
+              totals={totals}
+              cfg={cfg}
+              dispatch={dispatch}
+              holding={hold.isPending}
+              onCustomer={() => setModal('customer')}
+              onPay={requestPay}
+              onHold={() => hold.mutate()}
+              onClear={() => setConfirmClear(true)}
+          />
         </div>
 
-        <div className="flex gap-2">
-          {METHODS.map((m) => (
-            <button key={m.id} className={method === m.id ? 'btn' : 'btn-outline'} onClick={() => setMethod(m.id)}>{m.label}</button>
-          ))}
-        </div>
-        <input className="input" type="number" min={0} placeholder={`Khách đưa (mặc định ${money(total)})`} value={received} onChange={(e) => setReceived(e.target.value)} />
-        {method === 'cash' && change > 0 && <p className="text-sm">Tiền thối: <b>{money(change)}</b></p>}
+        {modal === 'customer' && (
+            <CustomerModal onClose={() => setModal(null)} onPick={(c) => { dispatch({ type: 'customer', customer: c }); setModal(null) }} />
+        )}
+        {modal === 'payment' && <PaymentModal cart={cart} totals={totals} cfg={cfg} branchId={branchId} onClose={() => setModal(null)} onDone={onPaid} />}
+        {modal === 'held' && <HeldModal branchId={branchId} onRecall={recall} onClose={() => setModal(null)} />}
+        {modal === 'shift' && (
+            <ShiftModal
+                onClose={() => setModal(null)}
+                onClosed={() => {
+                  saveCart(user?.id ?? 0, branchId, emptyCart)
+                  qc.invalidateQueries({ queryKey: ['shift'] })
+                }}
+            />
+        )}
+        {modal === 'history' && (
+            <HistoryModal
+                branchId={branchId}
+                earnPer={cfg.earn_per}
+                returnWindowDays={cfg.return_window_days}
+                onClose={() => setModal(null)}
+                onReprint={(o) => setReceipt({ order: o, earn: o.customer ? Math.floor(o.total / cfg.earn_per) : 0 })}
+            />
+        )}
+        {modal === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
+        {stockItem && <StockModal item={stockItem} branchId={branchId} onClose={() => setStockItem(null)} />}
+        {receipt && <ReceiptModal order={receipt.order} earnPoints={receipt.earn} onClose={() => setReceipt(null)} />}
 
-        <button className="btn w-full" disabled={cart.length === 0 || checkout.isPending || receivedNum < total} onClick={() => checkout.mutate()}>
-          {checkout.isPending ? 'Đang xử lý…' : 'Thanh toán'}
-        </button>
-      </section>
-    </div>
+        {confirmClear && (
+            <Confirm danger title="Xóa toàn bộ giỏ hàng?" message="Tất cả sản phẩm, khách hàng và ưu đãi đang chọn sẽ bị bỏ." confirmLabel="Xóa giỏ"
+                     onConfirm={() => { dispatch({ type: 'clear' }); setConfirmClear(false) }} onCancel={() => setConfirmClear(false)} />
+        )}
+        {recallTarget && (
+            <Confirm title="Gọi lại đơn đang giữ?" message="Giỏ hàng hiện tại chưa thanh toán sẽ bị thay thế. Hãy giữ đơn hiện tại (F9) trước nếu cần giữ lại."
+                     confirmLabel="Thay thế giỏ" onConfirm={() => doRecall(recallTarget)} onCancel={() => setRecallTarget(null)} />
+        )}
+      </div>
   )
 }

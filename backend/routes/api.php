@@ -15,7 +15,11 @@ use App\Modules\Purchasing\Http\Controllers\SupplierController;
 use App\Modules\Reports\Http\Controllers\DashboardController;
 use App\Modules\Sales\Http\Controllers\CustomerController;
 use App\Modules\Sales\Http\Controllers\OrderController;
+use App\Modules\Sales\Http\Controllers\PosCatalogController;
 use App\Modules\Sales\Http\Controllers\PosController;
+use App\Modules\Sales\Http\Controllers\PosSaleController;
+use App\Modules\Sales\Http\Controllers\PosShiftController;
+use App\Modules\Sales\Http\Controllers\VoucherController;
 use App\Modules\Sales\Http\Controllers\ShopOrderController;
 use Illuminate\Support\Facades\Route;
 
@@ -135,10 +139,43 @@ Route::prefix('v1')->group(function () {
 
         // POS (bán tại quầy)
         Route::middleware('role:cashier,branch_manager,owner')->prefix('pos')->group(function () {
+            // Tra cứu
+            Route::get('config', [PosCatalogController::class, 'config']);
+            Route::get('categories', [PosCatalogController::class, 'categories']);
+            Route::get('catalog', [PosCatalogController::class, 'catalog']);
+            Route::get('stock/{variant}', [PosCatalogController::class, 'stock']);
+
+            // Ca làm việc
             Route::get('shift', [PosController::class, 'currentShift']);
             Route::post('shift/open', [PosController::class, 'openShift']);
-            Route::post('shift/close', [PosController::class, 'closeShift']);
-            Route::post('orders', [PosController::class, 'storeOrder']);
+            Route::get('shift/summary', [PosShiftController::class, 'summary']);
+            Route::post('shift/close', [PosShiftController::class, 'close']);
+            Route::get('shifts', [PosShiftController::class, 'history']);
+            Route::get('cash-movements', [PosShiftController::class, 'movements']);
+            Route::post('cash-movements', [PosShiftController::class, 'storeMovement']);
+
+            // Bán hàng
+            Route::post('orders', [PosController::class, 'storeOrder']);          // bản cũ, giữ để tương thích
+            Route::post('checkout', [PosSaleController::class, 'checkout']);
+            Route::get('vouchers', [PosSaleController::class, 'vouchers']);
+            Route::post('vouchers/validate', [PosSaleController::class, 'validateVoucher']);
+            Route::get('held', [PosSaleController::class, 'heldIndex']);
+            Route::post('held', [PosSaleController::class, 'heldStore']);
+            Route::delete('held/{held}', [PosSaleController::class, 'heldDestroy']);
+
+            // Lịch sử & đổi trả
+            Route::get('orders', [PosSaleController::class, 'orders']);
+            Route::get('orders/{order}', [PosSaleController::class, 'order']);
+            Route::post('orders/{order}/return', [PosSaleController::class, 'returnOrder']);
+            Route::get('returns/{code}/credit', [PosSaleController::class, 'credit']);
+        });
+
+        // Quản lý voucher / khuyến mãi
+        Route::middleware('role:owner,branch_manager')->group(function () {
+            Route::get('vouchers', [VoucherController::class, 'index']);
+            Route::post('vouchers', [VoucherController::class, 'store']);
+            Route::put('vouchers/{voucher}', [VoucherController::class, 'update']);
+            Route::post('vouchers/{voucher}/toggle', [VoucherController::class, 'toggle']);
         });
 
         // Đơn hàng online / thủ công

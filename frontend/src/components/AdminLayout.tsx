@@ -26,6 +26,7 @@ const NAV: NavGroup[] = [
     items: [
       { to: '/app', label: 'Tổng quan', icon: 'chart', roles: ['owner', 'branch_manager', 'accountant'], end: true },
       { to: '/app/pos', label: 'Bán hàng (POS)', icon: 'cart', roles: ['cashier', 'branch_manager', 'owner'] },
+      { to: '/app/vouchers', label: 'Khuyến mãi & Voucher', icon: 'check', roles: ['branch_manager', 'owner'] },
       { to: '/app/orders', label: 'Đơn hàng', icon: 'truck', roles: ['sales_online', 'branch_manager', 'owner', 'cashier'] },
     ],
   },

@@ -22,9 +22,9 @@ export default function AuthShell({ portal, title, subtitle, children, hideSwitc
     const cfg = PORTALS[portal]
 
     return (
-        <div className="grid min-h-screen bg-white lg:grid-cols-[1.05fr_1fr]">
+        <div className="relative isolate grid min-h-svh overflow-hidden bg-[#fffdfa] text-slate-900 lg:grid-cols-[minmax(0,1.05fr)_minmax(520px,0.95fr)]">
             {/* ===== Khu giới thiệu ===== */}
-            <aside className={`relative overflow-hidden ${cfg.hero} px-6 py-8 text-white lg:flex lg:flex-col lg:justify-between lg:px-14 lg:py-12`}>
+            <aside className={`relative min-h-[190px] overflow-hidden ${cfg.hero} px-6 py-7 text-white lg:flex lg:min-h-svh lg:flex-col lg:justify-between lg:px-14 lg:py-12`}>
                 <div className={`blob-a absolute -left-24 -top-24 h-96 w-96 rounded-full blur-3xl ${cfg.blobA}`} />
                 <div className={`blob-b absolute -bottom-32 -right-20 h-[28rem] w-[28rem] rounded-full blur-3xl ${cfg.blobB}`} />
                 <div className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:44px_44px]" />
@@ -62,8 +62,9 @@ export default function AuthShell({ portal, title, subtitle, children, hideSwitc
             </aside>
 
             {/* ===== Biểu mẫu ===== */}
-            <main className="flex flex-col justify-center px-6 py-10 sm:px-12 lg:px-20">
-                <div className="mx-auto w-full max-w-md">
+            <main className="relative flex flex-col justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top_right,rgba(251,146,60,0.10),transparent_38%),linear-gradient(145deg,#fffdfa,#fff_55%,#fff7ed)] px-5 py-8 sm:px-10 lg:px-12 xl:px-16">
+                <div className="pointer-events-none absolute -right-24 top-1/3 h-72 w-72 rounded-full bg-orange-200/20 blur-3xl" />
+                <div className="rise relative mx-auto w-full max-w-[480px] rounded-[28px] border border-white/80 bg-white/90 p-6 shadow-[0_24px_80px_-32px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/[0.04] backdrop-blur sm:p-8 lg:p-10">
                     <div className="rise">
                         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
                         {subtitle && <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p>}

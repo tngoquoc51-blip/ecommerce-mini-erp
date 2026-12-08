@@ -29,3 +29,19 @@ npm run dev
 
 cd "$env:USERPROFILE\erp"
 npm run dev
+
+cd D:\DoAn\ecommerce-mini-erp
+npm run dev
+
+
+cd C:\laragon\www\ecommerce-mini-erp
+npm install
+npm --prefix frontend install
+npm run dev
+
+cd C:\laragon\www\ecommerce-mini-erp\backend
+php artisan serve
+
+cd C:\laragon\www\ecommerce-mini-erp\backend
+php artisan config:clear
+php artisan route:clear

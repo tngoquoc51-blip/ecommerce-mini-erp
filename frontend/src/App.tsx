@@ -12,6 +12,7 @@ import DashboardPage from './features/dashboard/DashboardPage'
 import InventoryPage from './features/inventory/InventoryPage'
 import OrdersPage from './features/orders/OrdersPage'
 import PosPage from './features/pos/PosPage'
+import VouchersPage from './features/promotions/VouchersPage'
 import ProfilePage from './features/profile/ProfilePage'
 import PurchaseOrdersPage from './features/purchasing/PurchaseOrdersPage'
 import SecurityPage from './features/security/SecurityPage'
@@ -62,6 +63,7 @@ export default function App() {
                 <Route path="/app" element={<RequireAuth area="staff"><AdminLayout /></RequireAuth>}>
                     <Route index element={<DashboardPage />} />
                     <Route path="pos" element={<RequireAuth area="staff" roles={['cashier', 'branch_manager', 'owner']}><PosPage /></RequireAuth>} />
+                    <Route path="vouchers" element={<RequireAuth area="staff" roles={['branch_manager', 'owner']}><VouchersPage /></RequireAuth>} />
                     <Route path="orders" element={<RequireAuth area="staff" roles={['sales_online', 'branch_manager', 'owner', 'cashier']}><OrdersPage /></RequireAuth>} />
                     <Route path="products" element={<ProductsPage />} />
                     <Route path="inventory" element={<RequireAuth area="staff" roles={['warehouse', 'branch_manager', 'owner', 'purchaser', 'accountant', 'cashier']}><InventoryPage /></RequireAuth>} />

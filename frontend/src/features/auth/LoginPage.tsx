@@ -31,6 +31,7 @@ export default function LoginPage({ portal }: { portal: Portal }) {
   const [remember, setRemember] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
+  const isCustomer = portal === 'customer'
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -67,12 +68,17 @@ export default function LoginPage({ portal }: { portal: Portal }) {
   }
 
   return (
-      <AuthShell portal={portal} title={`Đăng nhập ${cfg.name.toLowerCase()}`} subtitle="Nhập email và mật khẩu để tiếp tục.">
-        <form onSubmit={submit} className="space-y-4" noValidate>
+      <AuthShell
+        portal={portal}
+        title={isCustomer ? 'Chào mừng bạn trở lại' : `Đăng nhập ${cfg.name.toLowerCase()}`}
+        subtitle={isCustomer ? 'Đăng nhập để theo dõi đơn hàng và quản lý tài khoản của bạn.' : 'Nhập email và mật khẩu để tiếp tục.'}
+      >
+        <form onSubmit={submit} className="space-y-5" noValidate aria-busy={busy}>
           {problem && (
               <div
                   role="alert"
-                  className={`flex gap-3 rounded-xl border p-3 text-sm ${
+                  aria-live="assertive"
+                  className={`flex gap-3 rounded-2xl border p-4 text-sm ${
                       problem.tone === 'warning' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-rose-200 bg-rose-50 text-rose-800'
                   }`}
               >
@@ -88,13 +94,13 @@ export default function LoginPage({ portal }: { portal: Portal }) {
               </div>
           )}
 
-          <TextField label="Email" icon="mail" type="email" autoComplete="username" placeholder="ten@congty.vn" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
-          <PasswordField label="Mật khẩu" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <TextField label="Email" icon="mail" type="email" autoComplete="username" placeholder={isCustomer ? 'ban@example.com' : 'ten@congty.vn'} value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+          <PasswordField label="Mật khẩu" autoComplete="current-password" placeholder="Nhập mật khẩu của bạn" value={password} onChange={(e) => setPassword(e.target.value)} required />
 
           <div className="flex items-center justify-between text-sm">
             <label className="flex cursor-pointer items-center gap-2 text-slate-600">
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />
-              Ghi nhớ 30 ngày
+              {isCustomer ? 'Duy trì đăng nhập trên thiết bị này' : 'Ghi nhớ 30 ngày'}
             </label>
             <Link to={`/forgot-password?portal=${portal}`} className={`font-medium ${cfg.link}`}>Quên mật khẩu?</Link>
           </div>
