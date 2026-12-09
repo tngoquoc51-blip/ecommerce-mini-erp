@@ -10,6 +10,8 @@ php artisan config:clear
 php artisan migrate --seed
 php artisan serve
 
+/// lệnh  chạy  dự  an ////
+
 cd C:\laragon\www\ecommerce-mini-erp
 npm run dev
 
@@ -45,3 +47,6 @@ php artisan serve
 cd C:\laragon\www\ecommerce-mini-erp\backend
 php artisan config:clear
 php artisan route:clear
+
+cd D:\ecommerce-mini-erp\ecommerce-mini-erp
+git add . ; git commit -m "Update" ; git push
